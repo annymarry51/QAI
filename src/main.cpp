@@ -2,30 +2,50 @@
 #include <Wire.h>
 #include <SensirionCore.h>
 #include <SensirionI2cScd4x.h>
+#include <SensirionUartSps30.h>
 
 SensirionI2cScd4x scd4x;
+SensirionUartSps30 sps30;
 #define SCL 9
 #define SDA 8
+#define TX 17
+#define RX 18
+#define SensorSerial Serial1
 float temperatura;
 float umidade;
 uint16_t co2;
 
 void setup() {
+  Serial.begin(115200);
+  SensorSerial.begin(115200, SERIAL_8N1, RX, TX);
+  delay(1000);
+  sps30.begin(SensorSerial);
+
+  uint16_t erro = sps30.startMeasurement(SPS30_OUTPUT_FORMAT_OUTPUT_FORMAT_FLOAT);
+  if(erro) {
+    Serial.println("Erro ao iniciar a medição do sensor de partículas...");
+    Serial.println(erro);
+  }
+
   Wire.begin(SDA, SCL);
   scd4x.begin(Wire, 0x62);
-  scd4x.startPeriodicMeasurement();
-  Serial.begin(115200);
+  erro = scd4x.startPeriodicMeasurement();
+  if(erro) {
+    Serial.println("Erro ao iniciar a medição do sensor de CO2...");
+    Serial.println(erro);
+  }
+  
   delay(2000);
 }
 
 void loop() {
 
-uint16_t erro = scd4x.readMeasurement(co2, temperatura, umidade);
-if(!erro){
+uint16_t error = scd4x.readMeasurement(co2, temperatura, umidade);
+if(error){
   Serial.println("Erro ao ler os dados do sensor...");
   return;
 }
-Serial.println("-----------------------");
+Serial.println("-------CO2------");
 Serial.print("CO2: ");
 Serial.println(co2);
 Serial.print("Temperatura: ");
@@ -33,7 +53,35 @@ Serial.println(temperatura);
 Serial.print("Umidade: ");
 Serial.println(umidade);
 Serial.println("-----------------------");
-delay(2000);
+delay(3000);
+float mc1p0, mc2p5, mc4p0,  mc10p0, nc0p5, nc1p0,  nc2p5,nc4p0, nc10p0, typicalParticleSize;
+error = sps30.readMeasurementValuesFloat(mc1p0, mc2p5, mc4p0,  mc10p0, nc0p5, nc1p0,  nc2p5,nc4p0, nc10p0, typicalParticleSize);
+if(error){
+  Serial.println("Erro ao ler os dados do sensor de partículas...");
+  return;
 }
+Serial.println("-----------Material pariculado------------");
+Serial.print("MC1.0: ");
+Serial.println(mc1p0);
+Serial.print("MC2.5: ");
+Serial.println(mc2p5);
+Serial.print("MC4.0: ");
+Serial.println(mc4p0);
+Serial.print("MC10.0: ");
+Serial.println(mc10p0);
+Serial.print("NC0.5: ");
+Serial.println(nc0p5);
+Serial.print("NC1.0: ");
+Serial.println(nc1p0);
+Serial.print("NC2.5: ");
+Serial.println(nc2p5);
+Serial.print("NC4.0: ");
+Serial.println(nc4p0);
+Serial.print("NC10.0: ");
+Serial.println(nc10p0);
+Serial.print("Tamanho típico de partícula: ");
+Serial.println(typicalParticleSize);
+Serial.println("----------------------------------------");
+delay(3000);
 
-
+}
