@@ -3,19 +3,33 @@
 #include <SensirionCore.h>
 #include <SensirionI2cScd4x.h>
 #include <SensirionUartSps30.h>
+#include <SensirionI2cSHT4x.h>
 
 SensirionI2cScd4x scd4x;
 SensirionUartSps30 sps30;
+SensirionI2cSht4x sht4x;
+
 #define SCL 9
 #define SDA 8
+#define SCLS 15
+#define SDAS 16
 #define TX 17
 #define RX 18
 #define SensorSerial Serial1
+
+TwoWire I2C_CO2 = TwoWire(0);
+TwoWire I2C_SHT = TwoWire(1);
+
+
 float temperatura;
 float umidade;
 uint16_t co2;
+float shtTemperature;
+float shtUmidade;
 
 void setup() {
+
+  //Para o SPS30
   Serial.begin(115200);
   SensorSerial.begin(115200, SERIAL_8N1, RX, TX);
   delay(1000);
@@ -26,23 +40,32 @@ void setup() {
     Serial.println("Erro ao iniciar a medição do sensor de partículas...");
     Serial.println(erro);
   }
-
-  Wire.begin(SDA, SCL);
-  scd4x.begin(Wire, 0x62);
-  erro = scd4x.startPeriodicMeasurement();
-  if(erro) {
-    Serial.println("Erro ao iniciar a medição do sensor de CO2...");
-    Serial.println(erro);
-  }
   
   delay(2000);
+
+  //Para o SCD4x
+  I2C_CO2.begin(SDA, SCL);
+  scd4x.begin(I2C_CO2, 0x62);
+  erro = scd4x.startPeriodicMeasurement();
+  if(erro) {
+    Serial.println("Erro ao iniciar a medição do sensor de CO2 ...");
+    Serial.println(erro);
+  }
+
+  delay(2000);
+
+  //Para o SHT40
+  I2C_SHT.begin(SDAS, SCLS);
+  sht4x.begin(I2C_SHT, 0x44);
+ 
+
 }
 
 void loop() {
 
 uint16_t error = scd4x.readMeasurement(co2, temperatura, umidade);
 if(error){
-  Serial.println("Erro ao ler os dados do sensor...");
+  Serial.println("Erro ao ler os dados do sensor de CO2 ...");
   return;
 }
 Serial.println("-------CO2------");
@@ -82,6 +105,18 @@ Serial.println(nc10p0);
 Serial.print("Tamanho típico de partícula: ");
 Serial.println(typicalParticleSize);
 Serial.println("----------------------------------------");
-delay(3000);
 
+
+error = sht4x.measureHighPrecision(shtTemperature, shtUmidade);
+if(error){
+  Serial.println("Erro ao ler os dados do sensor de temperatura e umidade...");
+  return;
+}
+Serial.println("-------SHT40------");
+Serial.print("Temperatura: ");
+Serial.println(shtTemperature);
+Serial.print("Umidade: ");
+Serial.println(shtUmidade);
+Serial.println("-----------------------");
+delay(3000);
 }
