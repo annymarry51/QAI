@@ -1,10 +1,14 @@
 #include <Arduino.h>
 #include <Wire.h>
+#include <WiFi.h>
 #include <SensirionCore.h>
 #include <SensirionI2cScd4x.h>
 #include <SensirionUartSps30.h>
 #include <SensirionI2cSHT4x.h>
 #include <ArduinoJson.h>
+#include <config.h>
+#include <HTTPClient.h>
+#include <WiFiClientSecure.h>
 
 
 SensirionI2cScd4x scd4x;
@@ -30,7 +34,39 @@ uint16_t co2;
 float shtTemperature;
 float shtUmidade;
 
+void enviarDados(){
+  String leituras;
+  serializeJson(informacoes, leituras);
+
+  if(WiFi.status() != WL_CONNECTED){
+    Serial.println("Sem conexão");
+    return;
+  }
+  WiFiClientSecure cliente;
+  cliente.useBuiltinCACertBundle();
+  HTTPClient url;
+  url.begin(cliente,urlConectar);
+  url.addHeader("apikey", chavePublicaSupabase);
+  url.addHeader("Authorization", "Bearer " + String(chavePublicaSupabase));
+  url.addHeader("Content-Type","application/json");
+
+  int statusEnvio = url.POST(leituras);
+  Serial.println(statusEnvio);
+  url.end();
+}
+
 void setup() {
+
+  //configurar/acessar o wifi
+  WiFi.begin(ssid, senhaWifi);
+  while (WiFi.status() != WL_CONNECTED)
+  {
+    delay(500);
+    Serial.println("Aguardando conxão...");
+  }
+  
+  Serial.println("Wifi Conectado!");
+
 
   //Para o SPS30
   Serial.begin(115200);
@@ -135,9 +171,10 @@ informacoes ["nc2p5"] = nc2p5;
 informacoes ["nc4p0"] = nc4p0;
 informacoes ["nc10p0"] = nc10p0;
 informacoes ["typicalParticleSize"] = typicalParticleSize;
-informacoes["temperatureSHT"] = shtTemperature;
-informacoes["UmidadeSHT"] = shtUmidade;
-serializeJson(informacoes, Serial);
-delay(3000);
+informacoes["temperaturaSHT"] = shtTemperature;
+informacoes["umidadeSHT"] = shtUmidade;
+enviarDados();
+delay(60000);
 
 }
+
