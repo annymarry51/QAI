@@ -4,12 +4,13 @@
 #include <SensirionI2cScd4x.h>
 #include <SensirionUartSps30.h>
 #include <SensirionI2cSHT4x.h>
+#include <ArduinoJson.h>
 
 
 SensirionI2cScd4x scd4x;
 SensirionUartSps30 sps30;
 SensirionI2cSht4x sht4x;
-JsonDocument informacoees;
+JsonDocument informacoes;
 
 #define SCL 9
 #define SDA 8
@@ -78,6 +79,7 @@ Serial.println(temperatura);
 Serial.print("Umidade: ");
 Serial.println(umidade);
 Serial.println("-----------------------");
+
 delay(3000);
 float mc1p0, mc2p5, mc4p0,  mc10p0, nc0p5, nc1p0,  nc2p5,nc4p0, nc10p0, typicalParticleSize;
 error = sps30.readMeasurementValuesFloat(mc1p0, mc2p5, mc4p0,  mc10p0, nc0p5, nc1p0,  nc2p5,nc4p0, nc10p0, typicalParticleSize);
@@ -108,7 +110,6 @@ Serial.print("Tamanho típico de partícula: ");
 Serial.println(typicalParticleSize);
 Serial.println("----------------------------------------");
 
-
 error = sht4x.measureHighPrecision(shtTemperature, shtUmidade);
 if(error){
   Serial.println("Erro ao ler os dados do sensor de temperatura e umidade...");
@@ -120,5 +121,23 @@ Serial.println(shtTemperature);
 Serial.print("Umidade: ");
 Serial.println(shtUmidade);
 Serial.println("-----------------------");
+
+informacoes["Dispositivo"] = 1;
+informacoes["temperaturaSCD"] = temperatura;
+informacoes["umidadeSCD"]  = umidade;
+informacoes ["mc1p0"] = mc1p0;
+informacoes ["mc2p5"] = mc2p5;
+informacoes ["mc4p0"] = mc4p0;
+informacoes ["mc10p0"] = mc10p0;
+informacoes ["nc0p5"] = nc0p5;
+informacoes ["nc1p0"] = nc1p0;
+informacoes ["nc2p5"] = nc2p5;
+informacoes ["nc4p0"] = nc4p0;
+informacoes ["nc10p0"] = nc10p0;
+informacoes ["typicalParticleSize"] = typicalParticleSize;
+informacoes["temperatureSHT"] = shtTemperature;
+informacoes["UmidadeSHT"] = shtUmidade;
+serializeJson(informacoes, Serial);
 delay(3000);
+
 }
