@@ -5,9 +5,11 @@
 #include <SensirionUartSps30.h>
 #include <SensirionI2cSHT4x.h>
 
+
 SensirionI2cScd4x scd4x;
 SensirionUartSps30 sps30;
 SensirionI2cSht4x sht4x;
+JsonDocument informacoees;
 
 #define SCL 9
 #define SDA 8
