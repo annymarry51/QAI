@@ -162,6 +162,7 @@ Serial.println(shtUmidade);
 Serial.println("-----------------------");
 
 informacoes["Dispositivo"] = 1;
+informacoes["CO2"] = co2;
 informacoes["temperaturaSCD"] = temperatura;
 informacoes["umidadeSCD"]  = umidade;
 informacoes ["mc1p0"] = mc1p0;
