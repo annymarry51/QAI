@@ -56,20 +56,20 @@ void enviarDados(){
 }
 
 void setup() {
+  Serial.begin(115200);
 
   //configurar/acessar o wifi
   WiFi.begin(ssid, senhaWifi);
   while (WiFi.status() != WL_CONNECTED)
   {
     delay(500);
-    Serial.println("Aguardando conxão...");
+    Serial.println("Aguardando conexão...");
   }
   
   Serial.println("Wifi Conectado!");
 
 
   //Para o SPS30
-  Serial.begin(115200);
   SensorSerial.begin(115200, SERIAL_8N1, RX, TX);
   delay(1000);
   sps30.begin(SensorSerial);
