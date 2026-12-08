@@ -4,7 +4,7 @@
 #include <SensirionCore.h>
 #include <SensirionI2cScd4x.h>
 #include <SensirionUartSps30.h>
-#include <SensirionI2cSHT4x.h>
+#include <SensirionI2cSht4x.h>
 #include <ArduinoJson.h>
 #include <config.h>
 #include <HTTPClient.h>
