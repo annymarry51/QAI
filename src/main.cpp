@@ -153,10 +153,20 @@ void setup() {
   //Para o SCD4x
   I2C_CO2.begin(SDA, SCL);
   scd4x.begin(I2C_CO2, 0x62);
+  // Coloca o sensor num estado conhecido: após um reset só do ESP32
+  // o SCD4x continua em medição periódica e recusa um novo start (erro 270)
+  delay(30);
+  scd4x.wakeUp();                  // garante que o sensor não está dormindo
+  scd4x.stopPeriodicMeasurement(); // para a medição que ficou de antes do reset
+  delay(500);                      // o sensor exige 500 ms após parar
+  scd4x.reinit();                  // recarrega as configurações
+  delay(30);
   erro = scd4x.startPeriodicMeasurement();
   if(erro) {
-    Serial.println("Erro ao iniciar a medição do sensor de CO2 ...");
-    Serial.println(erro);
+    char mensagem[64];
+    errorToString(erro, mensagem, sizeof(mensagem));
+    Serial.print("Erro ao iniciar a medição do sensor de CO2: ");
+    Serial.println(mensagem);      // mostra o erro em texto, não só o número
   }
 
   delay(2000);
