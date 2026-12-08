@@ -105,6 +105,7 @@ void loop() {
 uint16_t error = scd4x.readMeasurement(co2, temperatura, umidade);
 if(error){
   Serial.println("Erro ao ler os dados do sensor de CO2 ...");
+  delay(5000);
   return;
 }
 Serial.println("-------CO2------");
@@ -121,6 +122,7 @@ float mc1p0, mc2p5, mc4p0,  mc10p0, nc0p5, nc1p0,  nc2p5,nc4p0, nc10p0, typicalP
 error = sps30.readMeasurementValuesFloat(mc1p0, mc2p5, mc4p0,  mc10p0, nc0p5, nc1p0,  nc2p5,nc4p0, nc10p0, typicalParticleSize);
 if(error){
   Serial.println("Erro ao ler os dados do sensor de partículas...");
+  delay(5000);
   return;
 }
 Serial.println("-----------Material pariculado------------");
@@ -149,6 +151,7 @@ Serial.println("----------------------------------------");
 error = sht4x.measureHighPrecision(shtTemperature, shtUmidade);
 if(error){
   Serial.println("Erro ao ler os dados do sensor de temperatura e umidade...");
+  delay(5000);
   return;
 }
 Serial.println("-------SHT40------");
