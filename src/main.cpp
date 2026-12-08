@@ -33,14 +33,15 @@ float umidade;
 uint16_t co2;
 float shtTemperature;
 float shtUmidade;
+float mc1p0, mc2p5, mc4p0, mc10p0, nc0p5, nc1p0, nc2p5, nc4p0, nc10p0, typicalParticleSize;
 
-void enviarDados(){
+// Retorna o código HTTP do envio (201 = gravou) ou -1 se estiver sem WiFi
+int enviarDados(){
   String leituras;
   serializeJson(informacoes, leituras);
 
   if(WiFi.status() != WL_CONNECTED){
-    Serial.println("Sem conexão");
-    return;
+    return -1;
   }
   WiFiClientSecure cliente;
   cliente.useBuiltinCACertBundle();
@@ -51,8 +52,75 @@ void enviarDados(){
   url.addHeader("Content-Type","application/json");
 
   int statusEnvio = url.POST(leituras);
-  Serial.println(statusEnvio);
   url.end();
+  return statusEnvio;
+}
+
+// ---------- Painel fixo no monitor serial (códigos ANSI) ----------
+// \033[H  = cursor para o topo   \033[K = apaga o resto da linha
+// \033[J  = apaga da linha atual até o fim da tela
+bool primeiroDesenho = true;
+int ultimoStatusEnvio = 0;
+String mensagemStatus = "Iniciando...";
+
+void linha(const char* formato, ...){
+  char buffer[96];
+  va_list args;
+  va_start(args, formato);
+  vsnprintf(buffer, sizeof(buffer), formato, args);
+  va_end(args);
+  Serial.print(buffer);
+  Serial.print("\033[K\r\n");
+}
+
+void mostrarPainel(int segundosParaProxima){
+  if(primeiroDesenho){
+    Serial.print("\033[2J");   // limpa a tela inteira só na primeira vez
+    primeiroDesenho = false;
+  }
+  Serial.print("\033[H");
+
+  linha("=========== QUALIDADE DO AR ===========");
+  linha("");
+  linha("--- SCD4x (CO2) ------------------------");
+  linha("  CO2 ..................... %6u ppm", co2);
+  linha("  Temperatura ............. %6.2f C", temperatura);
+  linha("  Umidade ................. %6.2f %%", umidade);
+  linha("");
+  linha("--- SPS30 (material particulado) -------");
+  linha("  MC1.0 ................... %6.2f ug/m3", mc1p0);
+  linha("  MC2.5 ................... %6.2f ug/m3", mc2p5);
+  linha("  MC4.0 ................... %6.2f ug/m3", mc4p0);
+  linha("  MC10.0 .................. %6.2f ug/m3", mc10p0);
+  linha("  NC0.5 ................... %6.2f #/cm3", nc0p5);
+  linha("  NC1.0 ................... %6.2f #/cm3", nc1p0);
+  linha("  NC2.5 ................... %6.2f #/cm3", nc2p5);
+  linha("  NC4.0 ................... %6.2f #/cm3", nc4p0);
+  linha("  NC10.0 .................. %6.2f #/cm3", nc10p0);
+  linha("  Tamanho tipico .......... %6.2f um", typicalParticleSize);
+  linha("");
+  linha("--- SHT40 ------------------------------");
+  linha("  Temperatura ............. %6.2f C", shtTemperature);
+  linha("  Umidade ................. %6.2f %%", shtUmidade);
+  linha("");
+  linha("----------------------------------------");
+  linha("  WiFi: %s", WiFi.status() == WL_CONNECTED ? "conectado" : "DESCONECTADO");
+  if(ultimoStatusEnvio == 0)       linha("  Ultimo envio: -");
+  else if(ultimoStatusEnvio == -1) linha("  Ultimo envio: sem WiFi");
+  else linha("  Ultimo envio: HTTP %d %s", ultimoStatusEnvio,
+             ultimoStatusEnvio == 201 ? "(ok)" : "(FALHOU)");
+  linha("  Status: %s", mensagemStatus.c_str());
+  if(segundosParaProxima > 0) linha("  Proxima leitura em %2d s", segundosParaProxima);
+  else                        linha("");
+  Serial.print("\033[J");
+}
+
+// Espera mantendo o painel atualizado com a contagem regressiva
+void esperarAtualizando(int segundos){
+  for(int s = segundos; s > 0; s--){
+    mostrarPainel(s);
+    delay(1000);
+  }
 }
 
 void setup() {
@@ -102,83 +170,55 @@ void setup() {
 
 void loop() {
 
-uint16_t error = scd4x.readMeasurement(co2, temperatura, umidade);
-if(error){
-  Serial.println("Erro ao ler os dados do sensor de CO2 ...");
-  delay(5000);
-  return;
+  mensagemStatus = "Lendo SCD4x...";
+  mostrarPainel(0);
+  uint16_t error = scd4x.readMeasurement(co2, temperatura, umidade);
+  if(error){
+    mensagemStatus = "Erro ao ler o sensor de CO2 (" + String(error) + ")";
+    esperarAtualizando(5);
+    return;
+  }
+
+  delay(3000);
+  mensagemStatus = "Lendo SPS30...";
+  mostrarPainel(0);
+  error = sps30.readMeasurementValuesFloat(mc1p0, mc2p5, mc4p0, mc10p0, nc0p5, nc1p0, nc2p5, nc4p0, nc10p0, typicalParticleSize);
+  if(error){
+    mensagemStatus = "Erro ao ler o sensor de particulas (" + String(error) + ")";
+    esperarAtualizando(5);
+    return;
+  }
+
+  mensagemStatus = "Lendo SHT40...";
+  mostrarPainel(0);
+  error = sht4x.measureHighPrecision(shtTemperature, shtUmidade);
+  if(error){
+    mensagemStatus = "Erro ao ler o sensor de temperatura/umidade (" + String(error) + ")";
+    esperarAtualizando(5);
+    return;
+  }
+
+  informacoes["Dispositivo"] = 1;
+  informacoes["CO2"] = co2;
+  informacoes["temperaturaSCD"] = temperatura;
+  informacoes["umidadeSCD"]  = umidade;
+  informacoes["mc1p0"] = mc1p0;
+  informacoes["mc2p5"] = mc2p5;
+  informacoes["mc4p0"] = mc4p0;
+  informacoes["mc10p0"] = mc10p0;
+  informacoes["nc0p5"] = nc0p5;
+  informacoes["nc1p0"] = nc1p0;
+  informacoes["nc2p5"] = nc2p5;
+  informacoes["nc4p0"] = nc4p0;
+  informacoes["nc10p0"] = nc10p0;
+  informacoes["typicalParticleSize"] = typicalParticleSize;
+  informacoes["temperaturaSHT"] = shtTemperature;
+  informacoes["umidadeSHT"] = shtUmidade;
+
+  mensagemStatus = "Enviando para o banco...";
+  mostrarPainel(0);
+  ultimoStatusEnvio = enviarDados();
+
+  mensagemStatus = "Aguardando proxima leitura";
+  esperarAtualizando(60);
 }
-Serial.println("-------CO2------");
-Serial.print("CO2: ");
-Serial.println(co2);
-Serial.print("Temperatura: ");
-Serial.println(temperatura);
-Serial.print("Umidade: ");
-Serial.println(umidade);
-Serial.println("-----------------------");
-
-delay(3000);
-float mc1p0, mc2p5, mc4p0,  mc10p0, nc0p5, nc1p0,  nc2p5,nc4p0, nc10p0, typicalParticleSize;
-error = sps30.readMeasurementValuesFloat(mc1p0, mc2p5, mc4p0,  mc10p0, nc0p5, nc1p0,  nc2p5,nc4p0, nc10p0, typicalParticleSize);
-if(error){
-  Serial.println("Erro ao ler os dados do sensor de partículas...");
-  delay(5000);
-  return;
-}
-Serial.println("-----------Material pariculado------------");
-Serial.print("MC1.0: ");
-Serial.println(mc1p0);
-Serial.print("MC2.5: ");
-Serial.println(mc2p5);
-Serial.print("MC4.0: ");
-Serial.println(mc4p0);
-Serial.print("MC10.0: ");
-Serial.println(mc10p0);
-Serial.print("NC0.5: ");
-Serial.println(nc0p5);
-Serial.print("NC1.0: ");
-Serial.println(nc1p0);
-Serial.print("NC2.5: ");
-Serial.println(nc2p5);
-Serial.print("NC4.0: ");
-Serial.println(nc4p0);
-Serial.print("NC10.0: ");
-Serial.println(nc10p0);
-Serial.print("Tamanho típico de partícula: ");
-Serial.println(typicalParticleSize);
-Serial.println("----------------------------------------");
-
-error = sht4x.measureHighPrecision(shtTemperature, shtUmidade);
-if(error){
-  Serial.println("Erro ao ler os dados do sensor de temperatura e umidade...");
-  delay(5000);
-  return;
-}
-Serial.println("-------SHT40------");
-Serial.print("Temperatura: ");
-Serial.println(shtTemperature);
-Serial.print("Umidade: ");
-Serial.println(shtUmidade);
-Serial.println("-----------------------");
-
-informacoes["Dispositivo"] = 1;
-informacoes["CO2"] = co2;
-informacoes["temperaturaSCD"] = temperatura;
-informacoes["umidadeSCD"]  = umidade;
-informacoes ["mc1p0"] = mc1p0;
-informacoes ["mc2p5"] = mc2p5;
-informacoes ["mc4p0"] = mc4p0;
-informacoes ["mc10p0"] = mc10p0;
-informacoes ["nc0p5"] = nc0p5;
-informacoes ["nc1p0"] = nc1p0;
-informacoes ["nc2p5"] = nc2p5;
-informacoes ["nc4p0"] = nc4p0;
-informacoes ["nc10p0"] = nc10p0;
-informacoes ["typicalParticleSize"] = typicalParticleSize;
-informacoes["temperaturaSHT"] = shtTemperature;
-informacoes["umidadeSHT"] = shtUmidade;
-enviarDados();
-delay(60000);
-
-}
-
