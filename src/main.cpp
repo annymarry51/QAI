@@ -9,6 +9,7 @@
 #include <config.h>
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
+#include <indicadores.h>
 
 
 SensirionI2cScd4x scd4x;
@@ -34,6 +35,31 @@ uint16_t co2;
 float shtTemperature;
 float shtUmidade;
 float mc1p0, mc2p5, mc4p0, mc10p0, nc0p5, nc1p0, nc2p5, nc4p0, nc10p0, typicalParticleSize;
+
+// Indicadores avaliados e suas faixas de referência (ABNT NBR 17037).
+// Temperatura e umidade vêm do SHT40, mais exato que o SCD4x.
+enum { I_CO2, I_MP25, I_MP10, I_TEMP, I_UMID, NUM_INDICADORES };
+Indicador indicadores[NUM_INDICADORES] = {
+  // nome     mínimo     máximo                             banda morta
+  {"CO2",    -INFINITY, CO2_EXTERNO_REF + CO2_ELEVACAO_MAX, 20.0f},
+  {"MP2.5",  -INFINITY, 25.0f,                              1.0f},
+  {"MP10",   -INFINITY, 50.0f,                              2.0f},
+  {"Temp.",  21.0f,     26.0f,                              0.2f},
+  {"Umid.",  35.0f,     65.0f,                              1.0f},
+};
+int indicadoresDentro = 0;
+int indicadoresFora = 0;
+bool avaliacaoFeita = false;
+
+void avaliarLeituras(){
+  float valores[NUM_INDICADORES] = {(float)co2, mc2p5, mc10p0, shtTemperature, shtUmidade};
+  indicadoresDentro = 0;
+  for(int i = 0; i < NUM_INDICADORES; i++){
+    if(atualizarIndicador(indicadores[i], valores[i])) indicadoresDentro++;
+  }
+  indicadoresFora = NUM_INDICADORES - indicadoresDentro;
+  avaliacaoFeita = true;
+}
 
 // Retorna o código HTTP do envio (201 = gravou) ou -1 se estiver sem WiFi
 int enviarDados(){
@@ -73,6 +99,12 @@ void linha(const char* formato, ...){
   Serial.print("\033[K\r\n");
 }
 
+// Situação e tendência de um indicador, para pôr ao lado do valor
+String avaliacao(int i){
+  if(!avaliacaoFeita) return "";
+  return String("  ") + textoSituacao(indicadores[i]) + " " + textoTendencia(indicadores[i]);
+}
+
 void mostrarPainel(int segundosParaProxima){
   if(primeiroDesenho){
     Serial.print("\033[2J");   // limpa a tela inteira só na primeira vez
@@ -83,15 +115,15 @@ void mostrarPainel(int segundosParaProxima){
   linha("=========== QUALIDADE DO AR ===========");
   linha("");
   linha("--- SCD4x (CO2) ------------------------");
-  linha("  CO2 ..................... %6u ppm", co2);
+  linha("  CO2 ..................... %6u ppm%s", co2, avaliacao(I_CO2).c_str());
   linha("  Temperatura ............. %6.2f C", temperatura);
   linha("  Umidade ................. %6.2f %%", umidade);
   linha("");
   linha("--- SPS30 (material particulado) -------");
   linha("  MC1.0 ................... %6.2f ug/m3", mc1p0);
-  linha("  MC2.5 ................... %6.2f ug/m3", mc2p5);
+  linha("  MC2.5 ................... %6.2f ug/m3%s", mc2p5, avaliacao(I_MP25).c_str());
   linha("  MC4.0 ................... %6.2f ug/m3", mc4p0);
-  linha("  MC10.0 .................. %6.2f ug/m3", mc10p0);
+  linha("  MC10.0 .................. %6.2f ug/m3%s", mc10p0, avaliacao(I_MP10).c_str());
   linha("  NC0.5 ................... %6.2f #/cm3", nc0p5);
   linha("  NC1.0 ................... %6.2f #/cm3", nc1p0);
   linha("  NC2.5 ................... %6.2f #/cm3", nc2p5);
@@ -100,8 +132,27 @@ void mostrarPainel(int segundosParaProxima){
   linha("  Tamanho tipico .......... %6.2f um", typicalParticleSize);
   linha("");
   linha("--- SHT40 ------------------------------");
-  linha("  Temperatura ............. %6.2f C", shtTemperature);
-  linha("  Umidade ................. %6.2f %%", shtUmidade);
+  linha("  Temperatura ............. %6.2f C%s", shtTemperature, avaliacao(I_TEMP).c_str());
+  linha("  Umidade ................. %6.2f %%%s", shtUmidade, avaliacao(I_UMID).c_str());
+  linha("");
+  linha("--- AVALIACAO (ABNT NBR 17037) ---------");
+  if(avaliacaoFeita){
+    String foraDoPadrao;
+    for(int i = 0; i < NUM_INDICADORES; i++){
+      if(indicadores[i].situacao != DENTRO){
+        if(foraDoPadrao.length() > 0) foraDoPadrao += ", ";
+        foraDoPadrao += indicadores[i].nome;
+      }
+    }
+    linha("  Dentro do padrao: %d de %d", indicadoresDentro, NUM_INDICADORES);
+    if(indicadoresFora > 0) linha("  Fora do padrao:   %d (%s)", indicadoresFora, foraDoPadrao.c_str());
+    else                    linha("  Fora do padrao:   0");
+  } else {
+    linha("  Aguardando a primeira leitura completa");
+    linha("");
+  }
+  linha("  MP: leitura instantanea (norma: media 24 h)");
+  linha("  Velocidade do ar: nao monitorada");
   linha("");
   linha("----------------------------------------");
   linha("  WiFi: %s", WiFi.status() == WL_CONNECTED ? "conectado" : "DESCONECTADO");
@@ -207,6 +258,8 @@ void loop() {
     esperarAtualizando(5);
     return;
   }
+
+  avaliarLeituras();
 
   informacoes["Dispositivo"] = 1;
   informacoes["CO2"] = co2;
