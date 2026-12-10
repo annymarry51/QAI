@@ -235,13 +235,21 @@ def funcionamento(g):
     }
 
 
+def faixa(minimo, maximo):
+    """Faixa de referência da norma, como aparece na tabela (ex.: "≤ 1100", "21 a 26")."""
+    n = lambda v: f"{v:g}".replace(".", ",")
+    if minimo is None:
+        return f"$\\leq$ {n(maximo)}"
+    return f"{n(minimo)} a {n(maximo)}"
+
+
 def indicadores(g):
     res = []
     for col, nome, un, mn, mx, exat in INDICADORES:
         v = g[col].dropna()
         cls = v.apply(lambda x: classificar(x, mn, mx, exat)).value_counts(normalize=True) * 100
         res.append({
-            "coluna": col, "nome": nome, "unidade": un,
+            "coluna": col, "nome": nome, "unidade": un, "faixa": faixa(mn, mx),
             "media": v.mean(), "min": v.min(), "max": v.max(), "dp": v.std(),
             "dentro": cls.get("dentro", 0.0), "indet": cls.get("indeterminado", 0.0), "fora": cls.get("fora", 0.0),
         })
@@ -290,7 +298,7 @@ def grafico_local(local, g):
         eixo_br(a)
     fig.tight_layout()
     arq = PASTA_FIG / f"{slug(local)}.pdf"
-    fig.savefig(arq)
+    fig.savefig(arq, metadata={"CreationDate": None})  # sem data: rodar de novo não altera o arquivo
     plt.close(fig)
     return arq
 
@@ -309,21 +317,23 @@ def grafico_co2(grupos):
     eixo_br(ax)
     fig.tight_layout()
     arq = PASTA_FIG / "co2-comparativo.pdf"
-    fig.savefig(arq)
+    fig.savefig(arq, metadata={"CreationDate": None})  # sem data: rodar de novo não altera o arquivo
     plt.close(fig)
     return arq
 
 
 # ---------------------------------------------------------------- tabelas
 
-def tabela(arquivo, legenda, label, colunas, cabecalho, linhas, nota):
+def tabela(arquivo, legenda, label, colunas, cabecalho, linhas, nota, tamanho="small"):
+    # sinal de menos tipográfico nos números negativos
+    linhas = [[f"$-${c[1:]}" if re.fullmatch(r"-[0-9,]+", c) else c for c in l] for l in linhas]
     corpo = "\n".join(" & ".join(l) + " \\\\" for l in linhas)
     conteudo = f"""% Gerado por analise/analisar.py -- não edite à mão.
 \\begin{{table}}[htbp]
 \\centering
 \\caption{{{legenda}}}
 \\label{{{label}}}
-\\small
+\\{tamanho}
 \\begin{{tabularx}}{{\\textwidth}}{{{colunas}}}
 \\toprule
 {cabecalho} \\\\
@@ -380,7 +390,7 @@ def main():
                          br(f["duracao_min"], 0), str(f["leituras"]), br(f["intervalo_s"], 0),
                          br(f["completude"]), str(f["lacunas"]), str(f["impossiveis"])])
         for k, i in enumerate(ind):
-            lin_ind.append([nome if k == 0 else "", f"{i['nome']} ({i['unidade']})", br(i["media"]),
+            lin_ind.append([nome if k == 0 else "", f"{i['nome']} ({i['unidade']})", i["faixa"], br(i["media"]),
                             br(i["min"]), br(i["max"]), br(i["dentro"]), br(i["indet"]), br(i["fora"])])
         lin_coe.append([nome, br(c["co2_inicio"], 0), br(c["co2_fim"], 0), br(c["co2_min"], 0),
                         br(c["co2_max"], 0), br(c["dif_t"]), br(c["dif_ur"])])
@@ -394,14 +404,15 @@ def main():
            lin_func, "Completude: leituras gravadas em relação às esperadas pelo intervalo mediano.")
     tabela("resultados_indicadores.tex",
            "Leituras em cada ambiente comparadas, de forma indicativa, aos limites da ABNT NBR 17037",
-           "tab:res_indicadores", f"{X} >{{\\raggedright\\arraybackslash}}p{{3.2cm}} " + " ".join([N] * 6),
-           "Local & Indicador & Média & Mín. & Máx. & Dentro (\\%) & Indeterm. (\\%) & Fora (\\%)",
+           "tab:res_indicadores", f"{X} >{{\\raggedright\\arraybackslash}}p{{2.8cm}} " + " ".join([N] * 7),
+           "Local & Indicador & Faixa NBR 17037 & Média & Mín. & Máx. & Dentro (\\%) & Indeterm. (\\%) & Fora (\\%)",
            lin_ind, "Indeterminado: distância até o limite menor que a exatidão declarada pelo fabricante. "
-                    "Para MP, a norma usa a média de 24 horas; os valores referem-se apenas ao período da coleta.")
+                    "Para MP, a norma usa a média de 24 horas; os valores referem-se apenas ao período da coleta.",
+           tamanho="footnotesize")
     tabela("resultados_coerencia.tex", "Variação do CO\\textsubscript{2} e concordância entre os sensores de temperatura e umidade",
            "tab:res_coerencia", f"{X} " + " ".join([N] * 6),
-           "Local & CO\\textsubscript{2} início (ppm) & CO\\textsubscript{2} fim (ppm) & CO\\textsubscript{2} mín. (ppm) & CO\\textsubscript{2} máx. (ppm) & $\\Delta T$ SCD41$-$SHT40 (°C) & $\\Delta$UR SCD41$-$SHT40 (\\%)",
-           lin_coe, "")
+           "Local & CO\\textsubscript{2} início (ppm) & CO\\textsubscript{2} fim (ppm) & CO\\textsubscript{2} mín. (ppm) & CO\\textsubscript{2} máx. (ppm) & $\\Delta T$ (°C) & $\\Delta$UR (\\%)",
+           lin_coe, "$\\Delta T$ e $\\Delta$UR: diferença média entre as leituras do SCD41 e do SHT40 (SCD41 $-$ SHT40).")
     print(f"tabelas: {PASTA_TAB / 'resultados_*.tex'}")
 
 
