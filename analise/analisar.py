@@ -54,6 +54,12 @@ LACUNA_GRAFICO_S = 120  # acima disso, o gráfico interrompe a linha (dado ausen
 NOMES_LOCAIS = {
     "103": "Sala 103",
     "biblioteca": "BICAMPI",
+    "sala pet": "Laboratório de Robótica",
+}
+
+# Nome abreviado nas tabelas, cujas colunas são estreitas.
+NOMES_TABELA = {
+    "Laboratório de Robótica": "Lab. de Robótica",
 }
 
 # Mesmos limites de include/indicadores.h (ABNT NBR 17037).
@@ -61,8 +67,10 @@ NOMES_LOCAIS = {
 INDICADORES = [
     # coluna, nome no texto, unidade, mínimo, máximo, exatidão
     ("CO2", "CO\\textsubscript{2}", "ppm", None, 400 + 700, lambda v: 50 + 0.025 * v),        # SCD41
-    ("mc2p5", "MP\\textsubscript{2,5}", "µg/m³", None, 25, lambda v: 5 + 0.05 * v),           # SPS30
-    ("mc10p0", "MP\\textsubscript{10}", "µg/m³", None, 50, lambda v: 5 + 0.05 * v),           # SPS30
+    # SPS30 (datasheet v2.0): MP2,5 ±(5 µg/m³ + 5% VM) até 100 µg/m³ e ±10% VM acima;
+    # MP10 ±25 µg/m³ até 100 µg/m³ e ±25% VM acima (estimado a partir da distribuição de tamanhos).
+    ("mc2p5", "MP\\textsubscript{2,5}", "µg/m³", None, 25, lambda v: 5 + 0.05 * v if v <= 100 else 0.10 * v),
+    ("mc10p0", "MP\\textsubscript{10}", "µg/m³", None, 50, lambda v: 25 if v <= 100 else 0.25 * v),
     ("temperaturaSHT", "Temperatura", "°C", 21, 26, lambda v: 0.2),                           # SHT40
     ("umidadeSHT", "Umidade relativa", "\\%", 35, 65, lambda v: 1.8),                        # SHT40
 ]
@@ -385,7 +393,7 @@ def main():
               f"SCD41 - SHT40: {br(c['dif_t'])} °C, {br(c['dif_ur'])} % UR")
         print(f"  gráfico: {grafico_local(local, g)}")
 
-        nome = tex(local)
+        nome = tex(NOMES_TABELA.get(local, local))
         lin_func.append([nome, f"{f['inicio']:%d/%m}", f"{f['inicio']:%Hh%M}--{f['fim']:%Hh%M}",
                          br(f["duracao_min"], 0), str(f["leituras"]), br(f["intervalo_s"], 0),
                          br(f["completude"]), str(f["lacunas"]), str(f["impossiveis"])])
@@ -404,7 +412,7 @@ def main():
            lin_func, "Completude: leituras gravadas em relação às esperadas pelo intervalo mediano.")
     tabela("resultados_indicadores.tex",
            "Leituras em cada ambiente comparadas, de forma indicativa, aos limites da ABNT NBR 17037",
-           "tab:res_indicadores", f"{X} >{{\\raggedright\\arraybackslash}}p{{2.8cm}} " + " ".join([N] * 7),
+           "tab:res_indicadores", ">{\\raggedright\\arraybackslash}p{1.6cm} >{\\raggedright\\arraybackslash}p{2.8cm} " + " ".join([N] * 7),
            "Local & Indicador & Faixa NBR 17037 & Média & Mín. & Máx. & Dentro (\\%) & Indeterm. (\\%) & Fora (\\%)",
            lin_ind, "Indeterminado: distância até o limite menor que a exatidão declarada pelo fabricante. "
                     "Para MP, a norma usa a média de 24 horas; os valores referem-se apenas ao período da coleta.",
