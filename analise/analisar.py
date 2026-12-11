@@ -408,7 +408,7 @@ def main():
     N = ">{\\centering\\arraybackslash}X"  # colunas numéricas que quebram linha no cabeçalho
     tabela("resultados_funcionamento.tex", "Funcionamento do dispositivo em cada coleta",
            "tab:res_funcionamento", f"{X} c c " + " ".join([N] * 6),
-           "Local & Data & Horário & Duração (min) & Leituras & Intervalo mediano (s) & Completude (\\%) & Lacunas $>$ 2~min & Valores impossíveis",
+           "Local & Data & Horário & Duração (min) & Leituras & Intervalo mediano (s) & Comple\\-tude (\\%) & Lacunas $>$ 2~min & Valores impos\\-síveis",
            lin_func, "Completude: leituras gravadas em relação às esperadas pelo intervalo mediano.")
     tabela("resultados_indicadores.tex",
            "Leituras em cada ambiente comparadas, de forma indicativa, aos limites da ABNT NBR 17037",
